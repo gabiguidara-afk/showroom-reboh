@@ -45,6 +45,8 @@
   .badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eee;margin-right:4px}
   .badge.ok{background:var(--ok-bg);color:var(--ok)}
   .badge.warn{background:#fdebd9;color:var(--warn)}
+  .badge.tag{background:#c62828;color:#fff;font-weight:600}
+  .aviso{background:#fff3f3;border:1px solid #f3c2c2;color:#7a1f1f;border-radius:12px;padding:10px 12px;margin:0 12px 10px;font-size:13px}
   .footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px var(--pad) calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:10px;align-items:center;z-index:5}
   .footer .n{flex:1;font-size:14px}
   .footer .n b{font-size:18px}
@@ -160,15 +162,18 @@ function renderItens(){
   const lista = itens.filter(i =>
     (!filtro.q || (i.referencia+' '+i.descricao+' '+(i.cor_nome||'')).toLowerCase().includes(filtro.q.toLowerCase())) &&
     (!filtro.linha || i.linha === filtro.linha) &&
-    (filtro.so==='todos' || (filtro.so==='sel' ? i.selecionado : !i.selecionado)));
+    (filtro.so==='todos' || (filtro.so==='sel' ? i.selecionado : filtro.so==='tag' ? isTag(i) : !i.selecionado)));
+  const tagFalta = itens.filter(i=>isTag(i) && !i.selecionado);
   main.innerHTML = `
     <div class="toolbar"><input id="q" placeholder="Buscar referência ou nome" value="${filtro.q}">
       <select id="linha"><option value="">Todas as linhas</option>${linhas.map(l=>`<option ${filtro.linha===l?'selected':''}>${l}</option>`).join('')}</select></div>
-    <div class="toolbar">${['todos','sel','nao'].map(k=>`<button class="pill ${filtro.so===k?'on':''}" data-so="${k}">${{todos:'Todos',sel:'✓ Escolhidos',nao:'Não escolhidos'}[k]}</button>`).join('')}</div>
+    <div class="toolbar">${['todos','sel','nao','tag'].map(k=>`<button class="pill ${filtro.so===k?'on':''}" data-so="${k}">${{todos:'Todos',sel:'✓ Escolhidos',nao:'Não escolhidos',tag:'Tag Vermelha'}[k]}</button>`).join('')}</div>
+    ${tagFalta.length?`<div class="aviso"><b>${tagFalta.length} artigos Tag Vermelha</b> ainda não escolhidos. A Hering exige todos no pedido, na mesma quantidade dos últimos showrooms. <button class="btn ok" id="marcarTag" style="margin-top:8px;width:100%">Escolher todos os Tag Vermelha</button></div>`:''}
     ${lista.length ? lista.map(cardItem).join('') : '<div class="empty">Nada encontrado</div>'}`;
   $('#q').oninput = e => { filtro.q=e.target.value; renderItens(); };
   $('#linha').onchange = e => { filtro.linha=e.target.value; renderItens(); };
   main.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{filtro.so=b.dataset.so; renderItens();});
+  const mt=$('#marcarTag'); if (mt) mt.onclick = async ()=>{ for (const it of tagFalta) await toggle(it.id, true); render(); toast(tagFalta.length+' artigos Tag Vermelha escolhidos'); };
   main.querySelectorAll('.chk').forEach(b=>b.onclick=ev=>{ev.stopPropagation(); toggle(b.dataset.id);});
   main.querySelectorAll('.item').forEach(c=>c.onclick=()=>abrirItem(c.dataset.id));
   const n = itens.filter(i=>i.selecionado).length;
@@ -181,13 +186,14 @@ function cardItem(i){
     <div><div class="t">${i.descricao}</div>
       <div class="m">Ref. <b>${i.referencia}</b>${i.cor_nome?' · '+i.cor_nome:''}${i.linha?' · '+i.linha:''}</div>
       <div class="p">Custo ${fmt(i.preco_custo)} · Venda <b>${fmt(i.preco_venda)}</b></div>
-      <div style="margin-top:4px">${i.extra&&i.extra.clima?`<span class="badge">${i.extra.clima.toLowerCase()}</span>`:''}${i.extra&&i.extra.ra&&i.extra.ra.length?`<span class="badge" style="background:#e8eefc;color:#2b4fb5">RA: ${i.extra.ra.join(' ')}</span>`:''}</div>
+      <div style="margin-top:4px">${isTag(i)?`<span class="badge tag">TAG VERMELHA${i.extra.tag_cluster?' · '+i.extra.tag_cluster:''}</span>`:''}${i.extra&&i.extra.clima?`<span class="badge">${i.extra.clima.toLowerCase()}</span>`:''}${i.extra&&i.extra.ra&&i.extra.ra.length?`<span class="badge" style="background:#e8eefc;color:#2b4fb5">RA: ${i.extra.ra.join(' ')}</span>`:''}</div>
       ${i.selecionado ? `<div style="margin-top:6px">${i.grade_aprovada?'<span class="badge ok">grade aprovada</span>':'<span class="badge warn">grade pendente</span>'}${i.total_pecas?`<span class="badge">${i.total_pecas} pçs</span>`:''}</div>`:''}
     </div>
     <button class="chk ${i.selecionado?'on':''}" data-id="${i.id}">✓</button></div></div>`;
 }
-async function toggle(id){
-  const it = itens.find(i=>i.id===id); it.selecionado = !it.selecionado; render();
+function isTag(i){ return !!(i.extra && i.extra.tag_vermelha); }
+async function toggle(id, quieto){
+  const it = itens.find(i=>i.id===id); it.selecionado = !it.selecionado; if(!quieto) render();
   const {error} = await sb.from('selecoes').upsert({item_id:id, selecionado:it.selecionado, atualizado_em:new Date().toISOString()});
   if (error){ it.selecionado=!it.selecionado; render(); toast('Erro ao salvar: '+error.message); return; }
   if (it.selecionado && !it.total_pecas) sugerirGrade(it);   // gera a grade sugerida na hora
@@ -262,7 +268,7 @@ function blocoGrade(i, g){
   const lojasItem = lojas.filter(l=>g.some(x=>x.loja_id===l.id));
   const cel = (l,t)=>{ const r=g.find(x=>x.loja_id===l.id&&x.tamanho===t); const v=r?(r.qtd_aprovada??r.qtd_sugerida):0; return `<td><input inputmode="numeric" data-l="${l.id}" data-t="${t}" data-sug="${r?r.qtd_sugerida:0}" value="${v}" ${i.grade_aprovada?'':''}></td>`; };
   const totL = l => g.filter(x=>x.loja_id===l.id).reduce((a,x)=>a+(x.qtd_aprovada??x.qtd_sugerida),0);
-  return `<div class="card grade" data-item="${i.id}"><h3>${i.descricao}</h3><div class="m">Ref. ${i.referencia} · ${i.cor_nome||''} · ${i.grade_aprovada?'<span class="badge ok">aprovada</span>':'<span class="badge warn">sugestão</span>'}</div>
+  return `<div class="card grade" data-item="${i.id}"><h3>${i.descricao}</h3>${isTag(i)?'<div class="aviso" style="margin:6px 0"><b>Tag Vermelha:</b> repetir a quantidade digitada nos últimos showrooms (conferir no B2B). A sugestão abaixo é só o ponto de partida.</div>':''}<div class="m">Ref. ${i.referencia} · ${i.cor_nome||''} · ${i.grade_aprovada?'<span class="badge ok">aprovada</span>':'<span class="badge warn">sugestão</span>'}</div>
     <div style="overflow:auto"><table><tr><th>Loja</th>${tamanhos.map(t=>`<th>${t}</th>`).join('')}<th>Σ</th></tr>
     ${lojasItem.map(l=>`<tr><td>${l.id}</td>${tamanhos.map(t=>cel(l,t)).join('')}<td>${totL(l)}</td></tr>`).join('')}
     <tr class="tot"><td>Total</td>${tamanhos.map(t=>`<td>${g.filter(x=>x.tamanho===t).reduce((a,x)=>a+(x.qtd_aprovada??x.qtd_sugerida),0)}</td>`).join('')}<td>${g.reduce((a,x)=>a+(x.qtd_aprovada??x.qtd_sugerida),0)}</td></tr></table></div>
@@ -289,7 +295,8 @@ async function renderResumo(){
   const custo = (g||[]).reduce((a,r)=>{ const i=sel.find(x=>x.id===r.item_id); return a+q(r)*Number(i?.preco_custo||0); },0);
   const venda = (g||[]).reduce((a,r)=>{ const i=sel.find(x=>x.id===r.item_id); return a+q(r)*Number(i?.preco_venda||0); },0);
   const pend = sel.filter(i=>!i.grade_aprovada).length;
-  main.innerHTML = `<div class="resumo">
+  const tagFalta = itens.filter(i=>isTag(i) && !i.selecionado).length;
+  main.innerHTML = `${tagFalta?`<div class="aviso" style="margin-top:12px"><b>Atenção:</b> ${tagFalta} artigos Tag Vermelha ficaram fora do pedido. A Hering exige todos.</div>`:''}<div class="aviso" style="margin-top:12px;background:#f3f6ff;border-color:#c7d3f5;color:#1f3a7a"><b>Lembrete Hering:</b> transmitir cedo e por loja (o e-showroom fica lento no fim do prazo) e conferir os valores no B2B depois de transmitir — é esse valor que conta para a meta.</div><div class="resumo">
     <div class="kpi"><div><b>${sel.length}</b><span>itens</span></div><div><b>${pecas}</b><span>peças</span></div><div><b>${pend}</b><span>grades pendentes</span></div></div>
     <div class="kpi" style="grid-template-columns:1fr 1fr"><div><b>${fmt(custo)}</b><span>total a custo</span></div><div><b>${fmt(venda)}</b><span>total a preço de venda</span></div></div>
     ${lojas.map(l=>{ const gl=(g||[]).filter(r=>r.loja_id===l.id); const p=gl.reduce((a,r)=>a+q(r),0); const c=gl.reduce((a,r)=>{const i=sel.find(x=>x.id===r.item_id);return a+q(r)*Number(i?.preco_custo||0);},0);
