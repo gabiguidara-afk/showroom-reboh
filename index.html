@@ -141,8 +141,13 @@ async function boot(){
   render();
 }
 async function carregarItens(){
-  const {data} = await sb.from('v_itens_app').select('*').eq('showroom_id', showroom.id).order('ordem').range(0,4999);
-  itens = data||[];
+  itens = [];
+  for (let de=0; de<20000; de+=1000) {
+    const {data} = await sb.from('v_itens_app').select('*').eq('showroom_id', showroom.id).order('ordem').range(de, de+999);
+    if (!data || !data.length) break;
+    itens.push(...data);
+    if (data.length < 1000) break;
+  }
 }
 
 /* ---------- navegação ---------- */
