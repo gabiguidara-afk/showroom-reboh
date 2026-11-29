@@ -141,7 +141,7 @@ async function boot(){
   render();
 }
 async function carregarItens(){
-  const {data} = await sb.from('v_itens_app').select('*').eq('showroom_id', showroom.id).order('ordem');
+  const {data} = await sb.from('v_itens_app').select('*').eq('showroom_id', showroom.id).order('ordem').range(0,4999);
   itens = data||[];
 }
 
