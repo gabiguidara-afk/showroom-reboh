@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Showroom">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Showroom Grupo ReboH</title>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+  :root{
+    --bg:#f5f4f1; --card:#fff; --ink:#111; --muted:#6b6b6b; --line:#e4e2dd;
+    --ok:#1b8f4a; --ok-bg:#e6f5ec; --warn:#b4530a; --accent:#111;
+    --r:14px; --pad:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  button{font:inherit;border:0;cursor:pointer}
+  header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) var(--pad) 10px}
+  header h1{margin:0;font-size:17px;font-weight:600;letter-spacing:.2px}
+  header .sub{font-size:12px;opacity:.75;margin-top:2px}
+  .tabs{display:flex;gap:6px;margin-top:10px}
+  .tabs button{flex:1;padding:9px 6px;border-radius:10px;background:#2a2a2a;color:#fff;font-size:13px;font-weight:500}
+  .tabs button.on{background:#fff;color:#111}
+  main{padding:var(--pad);padding-bottom:calc(env(safe-area-inset-bottom) + 90px)}
+  .toolbar{display:flex;gap:8px;margin-bottom:12px}
+  .toolbar input,.toolbar select{flex:1;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+  .pill{padding:11px 12px;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:13px;white-space:nowrap}
+  .pill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .card{background:var(--card);border-radius:var(--r);border:1px solid var(--line);margin-bottom:10px;overflow:hidden}
+  .item{display:grid;grid-template-columns:84px 1fr 54px;gap:12px;padding:12px;align-items:center}
+  .item img{width:84px;height:104px;object-fit:cover;border-radius:10px;background:#eee}
+  .item .noimg{width:84px;height:104px;border-radius:10px;background:#ececec;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px}
+  .item .t{font-weight:600;font-size:15px;line-height:1.25}
+  .item .m{color:var(--muted);font-size:13px;margin-top:4px}
+  .item .p{font-size:13px;margin-top:6px}
+  .item .p b{font-size:15px}
+  .chk{width:54px;height:54px;border-radius:50%;border:2px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;color:#ccc;transition:.15s}
+  .chk.on{background:var(--ok);border-color:var(--ok);color:#fff}
+  .badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eee;margin-right:4px}
+  .badge.ok{background:var(--ok-bg);color:var(--ok)}
+  .badge.warn{background:#fdebd9;color:var(--warn)}
+  .footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px var(--pad) calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:10px;align-items:center;z-index:5}
+  .footer .n{flex:1;font-size:14px}
+  .footer .n b{font-size:18px}
+  .btn{padding:13px 16px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600;font-size:15px}
+  .btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .btn.ok{background:var(--ok)}
+  .btn:disabled{opacity:.4}
+  /* grade */
+  .grade{padding:12px}
+  .grade h3{margin:0 0 4px;font-size:15px}
+  .grade .m{color:var(--muted);font-size:13px;margin-bottom:10px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{text-align:left;font-weight:600}
+  td input{width:44px;padding:8px 0;text-align:center;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:15px}
+  td input.chg{border-color:var(--warn);background:#fff7ef}
+  tr.tot td{font-weight:700;border-bottom:0}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10;display:none;align-items:flex-end}
+  .sheet.on{display:flex}
+  .sheet .box{background:#fff;width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px var(--pad) calc(env(safe-area-inset-bottom)+16px)}
+  .sheet .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .sheet .hd button{background:#eee;border-radius:50%;width:34px;height:34px;font-size:18px}
+  .empty{text-align:center;color:var(--muted);padding:40px 20px}
+  .login{max-width:360px;margin:60px auto;text-align:center}
+  .login input{width:100%;padding:14px;font-size:22px;text-align:center;letter-spacing:6px;border:1px solid var(--line);border-radius:12px;margin:14px 0}
+  .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;z-index:20;pointer-events:none}
+  .toast.on{opacity:1}
+  .resumo .card{padding:14px}
+  .resumo h3{margin:0 0 8px;font-size:15px}
+  .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .kpi div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+  .kpi b{display:block;font-size:20px}
+  .kpi span{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="titulo">Showroom Grupo ReboH</h1>
+  <div class="sub" id="subtitulo">carregando…</div>
+  <div class="tabs" id="tabs">
+    <button data-tab="itens" class="on">1. Escolher</button>
+    <button data-tab="grades">2. Grades</button>
+    <button data-tab="resumo">3. Pedido</button>
+  </div>
+</header>
+
+<main id="main"></main>
+
+<div class="footer" id="footer"></div>
+<div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ====================== CONFIGURAÇÃO ======================
+   Preencher com os dados do projeto Supabase (Settings > API).
+   A chave "anon" é pública por desenho; o PIN abaixo protege o app. */
+const SUPABASE_URL = window.SHOWROOM_SUPABASE_URL || 'https://bklnaadxxtqagxppspbk.supabase.co';
+const SUPABASE_KEY = window.SHOWROOM_SUPABASE_KEY || 'sb_publishable_auYFv-R6xQ1IEzZbIpkslQ_LpRyLdi8';
+const PIN          = window.SHOWROOM_PIN || '2026';
+/* ========================================================== */
+
+const $ = s => document.querySelector(s);
+const main = $('#main'), footer = $('#footer');
+let sb, showroom, lojas = [], grades = {}, itens = [], tab = 'itens', filtro = {q:'', linha:'', so:'todos'};
+const fmt = v => v==null ? '—' : 'R$ ' + Number(v).toFixed(2).replace('.',',');
+const toast = m => { const t=$('#toast'); t.textContent=m; t.classList.add('on'); setTimeout(()=>t.classList.remove('on'),1800); };
+
+/* ---------- login por PIN ---------- */
+function login(){
+  if (localStorage.getItem('showroom_ok') === PIN) return boot();
+  main.innerHTML = `<div class="login"><h2>Showroom Grupo ReboH</h2><p>Digite o PIN para entrar</p>
+    <input id="pin" inputmode="numeric" maxlength="6" autofocus><button class="btn" id="go" style="width:100%">Entrar</button></div>`;
+  $('#go').onclick = () => { if ($('#pin').value === PIN){ localStorage.setItem('showroom_ok', PIN); boot(); } else toast('PIN incorreto'); };
+}
+
+/* ---------- carga inicial ---------- */
+async function boot(){
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const [{data:l},{data:g},{data:s}] = await Promise.all([
+    sb.from('lojas').select('*').eq('ativa',true).order('ordem'),
+    sb.from('grades_tamanho').select('*').order('ordem'),
+    sb.from('showrooms').select('*').order('criado_em',{ascending:false}).limit(1)
+  ]);
+  lojas = l||[]; (g||[]).forEach(r => (grades[r.grupo] ||= []).push(r.tamanho));
+  showroom = (s||[])[0];
+  if (!showroom){ $('#subtitulo').textContent='Nenhum showroom cadastrado'; main.innerHTML='<div class="empty">Peça para o Claude importar o PDF do showroom.</div>'; return; }
+  $('#subtitulo').textContent = showroom.nome + (showroom.teste ? ' · AMBIENTE DE TESTE' : '') + ' · ' + ({rascunho:'rascunho',em_andamento:'em andamento',aprovado:'aprovado',pedido_lancado:'pedido lançado'})[showroom.status];
+  await carregarItens();
+  // tempo real: outra pessoa marcando aparece aqui
+  sb.channel('sel').on('postgres_changes',{event:'*',schema:'public',table:'selecoes'}, p => {
+    const it = itens.find(i => i.id === p.new?.item_id); if (it){ it.selecionado = p.new.selecionado; it.observacao = p.new.observacao; render(); }
+  }).subscribe();
+  render();
+}
+async function carregarItens(){
+  const {data} = await sb.from('v_itens_app').select('*').eq('showroom_id', showroom.id).order('ordem');
+  itens = data||[];
+}
+
+/* ---------- navegação ---------- */
+$('#tabs').onclick = e => { const b=e.target.closest('button'); if(!b) return; tab=b.dataset.tab; [...$('#tabs').children].forEach(x=>x.classList.toggle('on',x===b)); render(); };
+function render(){ ({itens:renderItens, grades:renderGrades, resumo:renderResumo})[tab](); }
+
+/* ---------- 1. ESCOLHER ---------- */
+function renderItens(){
+  const linhas = [...new Set(itens.map(i=>i.linha).filter(Boolean))];
+  const lista = itens.filter(i =>
+    (!filtro.q || (i.referencia+' '+i.descricao+' '+(i.cor_nome||'')).toLowerCase().includes(filtro.q.toLowerCase())) &&
+    (!filtro.linha || i.linha === filtro.linha) &&
+    (filtro.so==='todos' || (filtro.so==='sel' ? i.selecionado : !i.selecionado)));
+  main.innerHTML = `
+    <div class="toolbar"><input id="q" placeholder="Buscar referência ou nome" value="${filtro.q}">
+      <select id="linha"><option value="">Todas as linhas</option>${linhas.map(l=>`<option ${filtro.linha===l?'selected':''}>${l}</option>`).join('')}</select></div>
+    <div class="toolbar">${['todos','sel','nao'].map(k=>`<button class="pill ${filtro.so===k?'on':''}" data-so="${k}">${{todos:'Todos',sel:'✓ Escolhidos',nao:'Não escolhidos'}[k]}</button>`).join('')}</div>
+    ${lista.length ? lista.map(cardItem).join('') : '<div class="empty">Nada encontrado</div>'}`;
+  $('#q').oninput = e => { filtro.q=e.target.value; renderItens(); };
+  $('#linha').onchange = e => { filtro.linha=e.target.value; renderItens(); };
+  main.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{filtro.so=b.dataset.so; renderItens();});
+  main.querySelectorAll('.chk').forEach(b=>b.onclick=ev=>{ev.stopPropagation(); toggle(b.dataset.id);});
+  main.querySelectorAll('.item').forEach(c=>c.onclick=()=>abrirItem(c.dataset.id));
+  const n = itens.filter(i=>i.selecionado).length;
+  footer.innerHTML = `<div class="n"><b>${n}</b> de ${itens.length} escolhidos</div><button class="btn sec" id="irGrades">Ver grades →</button>`;
+  $('#irGrades').onclick = ()=>$('#tabs button[data-tab=grades]').click();
+}
+function cardItem(i){
+  return `<div class="card"><div class="item" data-id="${i.id}">
+    ${i.imagem_url ? `<img src="${i.imagem_url}" loading="lazy">` : '<div class="noimg">sem foto</div>'}
+    <div><div class="t">${i.descricao}</div>
+      <div class="m">Ref. <b>${i.referencia}</b>${i.cor_nome?' · '+i.cor_nome:''}${i.linha?' · '+i.linha:''}</div>
+      <div class="p">Custo ${fmt(i.preco_custo)} · Venda <b>${fmt(i.preco_venda)}</b></div>
+      <div style="margin-top:4px">${i.extra&&i.extra.clima?`<span class="badge">${i.extra.clima.toLowerCase()}</span>`:''}${i.extra&&i.extra.ra&&i.extra.ra.length?`<span class="badge" style="background:#e8eefc;color:#2b4fb5">RA: ${i.extra.ra.join(' ')}</span>`:''}</div>
+      ${i.selecionado ? `<div style="margin-top:6px">${i.grade_aprovada?'<span class="badge ok">grade aprovada</span>':'<span class="badge warn">grade pendente</span>'}${i.total_pecas?`<span class="badge">${i.total_pecas} pçs</span>`:''}</div>`:''}
+    </div>
+    <button class="chk ${i.selecionado?'on':''}" data-id="${i.id}">✓</button></div></div>`;
+}
+async function toggle(id){
+  const it = itens.find(i=>i.id===id); it.selecionado = !it.selecionado; render();
+  const {error} = await sb.from('selecoes').upsert({item_id:id, selecionado:it.selecionado, atualizado_em:new Date().toISOString()});
+  if (error){ it.selecionado=!it.selecionado; render(); toast('Erro ao salvar: '+error.message); return; }
+  if (it.selecionado && !it.total_pecas) sugerirGrade(it);   // gera a grade sugerida na hora
+}
+function abrirItem(id){
+  const i = itens.find(x=>x.id===id);
+  $('#sheetBox').innerHTML = `<div class="hd"><h3 style="margin:0">${i.descricao}</h3><button id="fechar">×</button></div>
+    ${i.imagem_url?`<img src="${i.imagem_url}" style="width:100%;border-radius:12px;max-height:60vh;object-fit:contain;background:#eee">`:''}
+    <p class="m">Ref. ${i.referencia} · ${i.cor_nome||''} · ${i.linha||''} · ${i.categoria||''}<br>Custo ${fmt(i.preco_custo)} · Venda ${fmt(i.preco_venda)}</p>
+    <textarea id="obs" placeholder="Observação (ex.: só nas lojas maiores)" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;min-height:70px">${i.observacao||''}</textarea>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn ${i.selecionado?'ok':''}" id="tg" style="flex:1">${i.selecionado?'✓ Escolhido':'Escolher este item'}</button><button class="btn sec" id="salvarObs">Salvar obs.</button></div>`;
+  $('#sheet').classList.add('on');
+  $('#fechar').onclick = ()=>$('#sheet').classList.remove('on');
+  $('#tg').onclick = ()=>{ toggle(id); $('#sheet').classList.remove('on'); };
+  $('#salvarObs').onclick = async ()=>{ i.observacao=$('#obs').value; await sb.from('selecoes').upsert({item_id:id, selecionado:i.selecionado, observacao:i.observacao}); toast('Salvo'); };
+}
+
+/* ---------- motor de sugestão (curva de tamanhos por loja) ---------- */
+async function sugerirGrade(it){
+  const chave = ((it.categoria||'')+'|'+(it.linha||'')).toUpperCase();
+  const tamanhos = (it.extra&&it.extra.tamanhos)||grades[it.grupo_grade]||grades.ADULTO_LETRA;
+  const {data:hist} = await sb.from('historico_tamanhos').select('loja_id,tamanho,qtd_vendida').eq('chave', chave);
+  const {data:fallback} = hist?.length ? {data:null} : await sb.from('historico_tamanhos').select('loja_id,tamanho,qtd_vendida').like('chave', '%|'+(it.linha||'').toUpperCase());
+  const base = hist?.length ? hist : (fallback||[]);
+  const rows = [];
+  for (const l of lojas){
+    if (it.linha && /kids|infantil/i.test(it.linha) && !l.trabalha_kids) continue;
+    if (it.extra && it.extra.ra && it.extra.ra.includes(l.id)) continue; // reposição automática: Hering repõe sozinha
+    const vendas = base.filter(h=>h.loja_id===l.id);
+    const total = vendas.reduce((a,h)=>a+Number(h.qtd_vendida),0);
+    // tamanho da loja: participação dela no total vendido da chave (mín. 1 grade)
+    const totalGeral = base.reduce((a,h)=>a+Number(h.qtd_vendida),0) || 1;
+    const pecasLoja = Math.max(tamanhos.length, Math.round(QTD_PADRAO_POR_ITEM * (total/totalGeral) * lojas.length));
+    for (const t of tamanhos){
+      const v = vendas.filter(h=>h.tamanho===t).reduce((a,h)=>a+Number(h.qtd_vendida),0);
+      const share = total ? v/total : 1/tamanhos.length;
+      rows.push({item_id:it.id, loja_id:l.id, tamanho:t, qtd_sugerida: Math.max(0, Math.round(pecasLoja*share))});
+    }
+  }
+  await sb.from('grades_item').upsert(rows, {onConflict:'item_id,loja_id,tamanho'});
+  it.total_pecas = rows.reduce((a,r)=>a+r.qtd_sugerida,0); it.grade_aprovada=false; render();
+}
+const QTD_PADRAO_POR_ITEM = 12; // peças por loja "média" por item/cor; ajustado pela participação histórica da loja
+
+/* ---------- 2. GRADES ---------- */
+async function renderGrades(){
+  const sel = itens.filter(i=>i.selecionado);
+  if (!sel.length){ main.innerHTML='<div class="empty">Escolha itens na aba 1 para ver as grades.</div>'; footer.innerHTML=''; return; }
+  const {data:g} = await sb.from('grades_item').select('*').in('item_id', sel.map(i=>i.id));
+  const pend = sel.filter(i=>!i.grade_aprovada).length;
+  main.innerHTML = `<div class="toolbar"><button class="pill ${filtro.so!=='aprov'?'on':''}" id="fp">Pendentes (${pend})</button><button class="pill ${filtro.so==='aprov'?'on':''}" id="fa">Aprovadas (${sel.length-pend})</button></div>` +
+    sel.filter(i=> filtro.so==='aprov' ? i.grade_aprovada : !i.grade_aprovada).map(i=>blocoGrade(i, (g||[]).filter(x=>x.item_id===i.id))).join('');
+  $('#fp').onclick=()=>{filtro.so='todos';renderGrades();}; $('#fa').onclick=()=>{filtro.so='aprov';renderGrades();};
+  main.querySelectorAll('td input').forEach(inp=>inp.oninput=()=>inp.classList.toggle('chg', inp.value!==inp.dataset.sug));
+  main.querySelectorAll('[data-aprovar]').forEach(b=>b.onclick=()=>aprovar(b.dataset.aprovar));
+  main.querySelectorAll('[data-recalc]').forEach(b=>b.onclick=async()=>{ const it=itens.find(i=>i.id===b.dataset.recalc); await sb.from('grades_item').delete().eq('item_id',it.id); it.total_pecas=0; await sugerirGrade(it); renderGrades(); });
+  footer.innerHTML = `<div class="n"><b>${pend}</b> grades pendentes</div><button class="btn ok" id="aprovarTudo" ${pend?'':'disabled'}>Aprovar todas as sugestões</button>`;
+  $('#aprovarTudo').onclick = async ()=>{ if(!confirm('Aprovar as grades sugeridas de todos os itens pendentes?')) return; for (const i of sel.filter(i=>!i.grade_aprovada)) await aprovar(i.id, true); renderGrades(); };
+}
+function blocoGrade(i, g){
+  const tamanhos = (i.extra&&i.extra.tamanhos)||grades[i.grupo_grade]||grades.ADULTO_LETRA;
+  const lojasItem = lojas.filter(l=>g.some(x=>x.loja_id===l.id));
+  const cel = (l,t)=>{ const r=g.find(x=>x.loja_id===l.id&&x.tamanho===t); const v=r?(r.qtd_aprovada??r.qtd_sugerida):0; return `<td><input inputmode="numeric" data-l="${l.id}" data-t="${t}" data-sug="${r?r.qtd_sugerida:0}" value="${v}" ${i.grade_aprovada?'':''}></td>`; };
+  const totL = l => g.filter(x=>x.loja_id===l.id).reduce((a,x)=>a+(x.qtd_aprovada??x.qtd_sugerida),0);
+  return `<div class="card grade" data-item="${i.id}"><h3>${i.descricao}</h3><div class="m">Ref. ${i.referencia} · ${i.cor_nome||''} · ${i.grade_aprovada?'<span class="badge ok">aprovada</span>':'<span class="badge warn">sugestão</span>'}</div>
+    <div style="overflow:auto"><table><tr><th>Loja</th>${tamanhos.map(t=>`<th>${t}</th>`).join('')}<th>Σ</th></tr>
+    ${lojasItem.map(l=>`<tr><td>${l.id}</td>${tamanhos.map(t=>cel(l,t)).join('')}<td>${totL(l)}</td></tr>`).join('')}
+    <tr class="tot"><td>Total</td>${tamanhos.map(t=>`<td>${g.filter(x=>x.tamanho===t).reduce((a,x)=>a+(x.qtd_aprovada??x.qtd_sugerida),0)}</td>`).join('')}<td>${g.reduce((a,x)=>a+(x.qtd_aprovada??x.qtd_sugerida),0)}</td></tr></table></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn ok" data-aprovar="${i.id}" style="flex:1">${i.grade_aprovada?'Salvar alterações':'Aprovar esta grade'}</button><button class="btn sec" data-recalc="${i.id}">Recalcular</button></div></div>`;
+}
+async function aprovar(id, silencioso){
+  const box = main.querySelector(`[data-item="${id}"]`);
+  const rows = [...(box?box.querySelectorAll('td input'):[])].map(inp=>({item_id:id, loja_id:inp.dataset.l, tamanho:inp.dataset.t, qtd_sugerida:Number(inp.dataset.sug), qtd_aprovada:Number(inp.value||0)}));
+  if (rows.length) await sb.from('grades_item').upsert(rows,{onConflict:'item_id,loja_id,tamanho'});
+  else { // item fora da tela (aprovar todas): aprovada = sugerida
+    const {data:g}=await sb.from('grades_item').select('*').eq('item_id',id);
+    await sb.from('grades_item').upsert(g.map(x=>({...x, qtd_aprovada:x.qtd_sugerida})),{onConflict:'item_id,loja_id,tamanho'});
+  }
+  const it = itens.find(i=>i.id===id); it.grade_aprovada=true; it.total_pecas = rows.length ? rows.reduce((a,r)=>a+r.qtd_aprovada,0) : it.total_pecas;
+  if (!silencioso){ toast('Grade aprovada'); renderGrades(); }
+}
+
+/* ---------- 3. PEDIDO ---------- */
+async function renderResumo(){
+  const sel = itens.filter(i=>i.selecionado);
+  const {data:g} = await sb.from('grades_item').select('*').in('item_id', sel.map(i=>i.id));
+  const q = r => r.qtd_aprovada ?? r.qtd_sugerida;
+  const pecas = (g||[]).reduce((a,r)=>a+q(r),0);
+  const custo = (g||[]).reduce((a,r)=>{ const i=sel.find(x=>x.id===r.item_id); return a+q(r)*Number(i?.preco_custo||0); },0);
+  const venda = (g||[]).reduce((a,r)=>{ const i=sel.find(x=>x.id===r.item_id); return a+q(r)*Number(i?.preco_venda||0); },0);
+  const pend = sel.filter(i=>!i.grade_aprovada).length;
+  main.innerHTML = `<div class="resumo">
+    <div class="kpi"><div><b>${sel.length}</b><span>itens</span></div><div><b>${pecas}</b><span>peças</span></div><div><b>${pend}</b><span>grades pendentes</span></div></div>
+    <div class="kpi" style="grid-template-columns:1fr 1fr"><div><b>${fmt(custo)}</b><span>total a custo</span></div><div><b>${fmt(venda)}</b><span>total a preço de venda</span></div></div>
+    ${lojas.map(l=>{ const gl=(g||[]).filter(r=>r.loja_id===l.id); const p=gl.reduce((a,r)=>a+q(r),0); const c=gl.reduce((a,r)=>{const i=sel.find(x=>x.id===r.item_id);return a+q(r)*Number(i?.preco_custo||0);},0);
+      return `<div class="card"><h3>${l.nome}</h3><div class="m">${new Set(gl.filter(r=>q(r)>0).map(r=>r.item_id)).size} itens · ${p} peças · ${fmt(c)} a custo</div></div>`; }).join('')}
+    <div class="card"><h3>Status</h3><div class="m">${pend ? '⚠️ Aprove todas as grades antes de liberar o pedido.' : '✅ Tudo aprovado. O Claude lança o pedido no portal da Hering assim que ele abrir.'}</div></div></div>`;
+  footer.innerHTML = `<button class="btn sec" id="csv">Baixar CSV</button><button class="btn ok" id="liberar" ${pend||showroom.status==='aprovado'||showroom.status==='pedido_lancado'?'disabled':''} style="flex:1">${showroom.status==='aprovado'?'Pedido liberado':'Liberar pedido para lançamento'}</button>`;
+  $('#csv').onclick = ()=>{
+    const linhas=[['loja','referencia','cor_codigo','cor_nome','descricao','tamanho','quantidade','preco_custo']];
+    (g||[]).filter(r=>q(r)>0).forEach(r=>{const i=sel.find(x=>x.id===r.item_id); linhas.push([r.loja_id,i.referencia,i.cor_codigo||'',i.cor_nome||'',i.descricao,r.tamanho,q(r),i.preco_custo||'']);});
+    const blob=new Blob(["﻿"+linhas.map(l=>l.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';')).join('\n')],{type:'text/csv'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`pedido-${showroom.nome.replace(/\s+/g,'-')}.csv`; a.click();
+  };
+  $('#liberar').onclick = async ()=>{ if(!confirm('Liberar este pedido? O Claude vai lançá-lo no portal da Hering quando a plataforma abrir.')) return;
+    await sb.from('showrooms').update({status:'aprovado'}).eq('id',showroom.id);
+    await sb.from('pedidos').upsert(lojas.map(l=>({showroom_id:showroom.id, loja_id:l.id})),{onConflict:'showroom_id,loja_id'});
+    showroom.status='aprovado'; toast('Pedido liberado'); boot(); };
+}
+
+login();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
