@@ -207,11 +207,14 @@ function abrirItem(id){
 
 /* ---------- motor de sugestão (curva de tamanhos por loja) ---------- */
 async function sugerirGrade(it){
-  const chave = ((it.categoria||'')+'|'+(it.linha||'')).toUpperCase();
+  // O histórico do BI vem por GRUPO|NEGÓCIO (ex.: CAMISETAS|KIDS); a linha do item vira negócio.
+  const negocio = negocioDaLinha(it.linha);
+  const chave = ((it.categoria||'')+'|'+negocio).toUpperCase();
   const tamanhos = (it.extra&&it.extra.tamanhos)||grades[it.grupo_grade]||grades.ADULTO_LETRA;
-  const {data:hist} = await sb.from('historico_tamanhos').select('loja_id,tamanho,qtd_vendida').eq('chave', chave);
-  const {data:fallback} = hist?.length ? {data:null} : await sb.from('historico_tamanhos').select('loja_id,tamanho,qtd_vendida').like('chave', '%|'+(it.linha||'').toUpperCase());
-  const base = hist?.length ? hist : (fallback||[]);
+  let {data:hist} = await sb.from('historico_tamanhos').select('loja_id,tamanho,qtd_vendida').eq('chave', chave).in('tamanho', tamanhos);
+  if (!hist?.length) ({data:hist} = await sb.from('historico_tamanhos').select('loja_id,tamanho,qtd_vendida').eq('chave', chave));
+  if (!hist?.length) ({data:hist} = await sb.from('historico_tamanhos').select('loja_id,tamanho,qtd_vendida').like('chave', '%|'+negocio).in('tamanho', tamanhos));
+  const base = hist||[];
   const rows = [];
   for (const l of lojas){
     if (it.linha && /kids|infantil/i.test(it.linha) && !l.trabalha_kids) continue;
@@ -229,6 +232,13 @@ async function sugerirGrade(it){
   }
   await sb.from('grades_item').upsert(rows, {onConflict:'item_id,loja_id,tamanho'});
   it.total_pecas = rows.reduce((a,r)=>a+r.qtd_sugerida,0); it.grade_aprovada=false; render();
+}
+function negocioDaLinha(linha){
+  const l = (linha||'').toLowerCase();
+  if (/kids|infantil|beb/.test(l)) return 'KIDS';
+  if (/ntima|intima/.test(l)) return 'INTIMA';
+  if (/sport/.test(l)) return 'SPORTS';
+  return 'ADULTO'; // Feminino, Masculino, Teen
 }
 const QTD_PADRAO_POR_ITEM = 12; // peças por loja "média" por item/cor; ajustado pela participação histórica da loja
 
