@@ -112,7 +112,8 @@ const PIN          = window.SHOWROOM_PIN || '2026';
 const $ = s => document.querySelector(s);
 const main = $('#main'), footer = $('#footer');
 let sb, showroom, lojas = [], grades = {}, itens = [], tab = 'itens', filtro = {q:'', linha:'', so:'todos'};
-const fmt = v => v==null ? '—' : 'R$ ' + Number(v).toFixed(2).replace('.',',');
+const fmt = v => v==null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtN = v => Number(v||0).toLocaleString('pt-BR');
 const toast = m => { const t=$('#toast'); t.textContent=m; t.classList.add('on'); setTimeout(()=>t.classList.remove('on'),1800); };
 
 /* ---------- login por PIN ---------- */
@@ -297,10 +298,10 @@ async function renderResumo(){
   const pend = sel.filter(i=>!i.grade_aprovada).length;
   const tagFalta = itens.filter(i=>isTag(i) && !i.selecionado).length;
   main.innerHTML = `${tagFalta?`<div class="aviso" style="margin-top:12px"><b>Atenção:</b> ${tagFalta} artigos Tag Vermelha ficaram fora do pedido. A Hering exige todos.</div>`:''}<div class="aviso" style="margin-top:12px;background:#f3f6ff;border-color:#c7d3f5;color:#1f3a7a"><b>Lembrete Hering:</b> transmitir cedo e por loja (o e-showroom fica lento no fim do prazo) e conferir os valores no B2B depois de transmitir — é esse valor que conta para a meta.</div><div class="resumo">
-    <div class="kpi"><div><b>${sel.length}</b><span>itens</span></div><div><b>${pecas}</b><span>peças</span></div><div><b>${pend}</b><span>grades pendentes</span></div></div>
+    <div class="kpi"><div><b>${sel.length}</b><span>itens</span></div><div><b>${fmtN(pecas)}</b><span>peças</span></div><div><b>${pend}</b><span>grades pendentes</span></div></div>
     <div class="kpi" style="grid-template-columns:1fr 1fr"><div><b>${fmt(custo)}</b><span>total a custo</span></div><div><b>${fmt(venda)}</b><span>total a preço de venda</span></div></div>
     ${lojas.map(l=>{ const gl=(g||[]).filter(r=>r.loja_id===l.id); const p=gl.reduce((a,r)=>a+q(r),0); const c=gl.reduce((a,r)=>{const i=sel.find(x=>x.id===r.item_id);return a+q(r)*Number(i?.preco_custo||0);},0);
-      return `<div class="card"><h3>${l.nome}</h3><div class="m">${new Set(gl.filter(r=>q(r)>0).map(r=>r.item_id)).size} itens · ${p} peças · ${fmt(c)} a custo</div></div>`; }).join('')}
+      return `<div class="card"><h3>${l.nome}</h3><div class="m">${new Set(gl.filter(r=>q(r)>0).map(r=>r.item_id)).size} itens · ${fmtN(p)} peças · ${fmt(c)} a custo</div></div>`; }).join('')}
     <div class="card"><h3>Status</h3><div class="m">${pend ? '⚠️ Aprove todas as grades antes de liberar o pedido.' : '✅ Tudo aprovado. O Claude lança o pedido no portal da Hering assim que ele abrir.'}</div></div></div>`;
   footer.innerHTML = `<button class="btn sec" id="csv">Baixar CSV</button><button class="btn ok" id="liberar" ${pend||showroom.status==='aprovado'||showroom.status==='pedido_lancado'?'disabled':''} style="flex:1">${showroom.status==='aprovado'?'Pedido liberado':'Liberar pedido para lançamento'}</button>`;
   $('#csv').onclick = ()=>{
