@@ -33,7 +33,7 @@
   .pill{padding:11px 12px;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:13px;white-space:nowrap}
   .pill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .card{background:var(--card);border-radius:var(--r);border:1px solid var(--line);margin-bottom:10px;overflow:hidden}
-  .item{display:grid;grid-template-columns:84px 1fr 54px;gap:12px;padding:12px;align-items:center}
+  .item{display:grid;grid-template-columns:84px 1fr 58px;gap:12px;padding:12px;align-items:center}
   .item img{width:84px;height:104px;object-fit:cover;border-radius:10px;background:#eee}
   .item .noimg{width:84px;height:104px;border-radius:10px;background:#ececec;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px}
   .item .t{font-weight:600;font-size:15px;line-height:1.25}
@@ -42,6 +42,11 @@
   .item .p b{font-size:15px}
   .chk{width:54px;height:54px;border-radius:50%;border:2px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;color:#ccc;transition:.15s}
   .chk.on{background:var(--ok);border-color:var(--ok);color:#fff}
+  .acts{display:flex;flex-direction:column;gap:6px;align-items:center}
+  .nao{width:54px;height:30px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:12px;color:#888}
+  .nao.on{background:#444;border-color:#444;color:#fff}
+  .card.desc{opacity:.55}
+  .card.desc .t{text-decoration:line-through}
   .badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eee;margin-right:4px}
   .badge.ok{background:var(--ok-bg);color:var(--ok)}
   .badge.warn{background:#fdebd9;color:var(--warn)}
@@ -162,7 +167,7 @@ async function boot(){
   }).subscribe();
   // tempo real: outra pessoa marcando aparece aqui
   sb.channel('sel').on('postgres_changes',{event:'*',schema:'public',table:'selecoes'}, p => {
-    const it = itens.find(i => i.id === p.new?.item_id); if (it){ it.selecionado = p.new.selecionado; it.observacao = p.new.observacao; render(); }
+    const it = itens.find(i => i.id === p.new?.item_id); if (it){ it.selecionado = p.new.selecionado; it.descartado = !!p.new.descartado; it.observacao = p.new.observacao; render(); }
   }).subscribe();
   render();
 }
@@ -187,14 +192,14 @@ function linhasOrdenadas(){
 }
 function categoriasDe(linha){
   const m={}; itens.filter(i=>(i.linha||'—')===linha).forEach(i=>{const c=i.categoria||'—';(m[c]||=[]).push(i);});
-  return Object.keys(m).sort().map(c=>({nome:c, itens:m[c], sel:m[c].filter(i=>i.selecionado).length, pend:m[c].filter(i=>i.selecionado&&!i.grade_aprovada).length, ok:concluidas.has(linha+'|'+c)}));
+  return Object.keys(m).sort().map(c=>({nome:c, itens:m[c], sel:m[c].filter(i=>i.selecionado).length, desc:m[c].filter(i=>i.descartado&&!i.selecionado).length, pend:m[c].filter(i=>i.selecionado&&!i.grade_aprovada).length, ok:concluidas.has(linha+'|'+c)}));
 }
 function renderItens(){
   if (!filtro.q && !filtro.cat && filtro.so==='todos') return renderCategorias();
   const lista = itens.filter(i =>
     (!filtro.q || (i.referencia+' '+i.descricao+' '+(i.cor_nome||'')).toLowerCase().includes(filtro.q.toLowerCase())) &&
     (!filtro.cat || chaveCat(i) === filtro.cat) &&
-    (filtro.so==='todos' || (filtro.so==='sel' ? i.selecionado : filtro.so==='tag' ? isTag(i) : !i.selecionado)));
+    (filtro.so==='todos' || (filtro.so==='sel' ? i.selecionado : filtro.so==='tag' ? isTag(i) : filtro.so==='desc' ? (i.descartado&&!i.selecionado) : (!i.selecionado&&!i.descartado))));
   const tagFalta = itens.filter(i=>isTag(i) && !i.selecionado && (!filtro.cat || chaveCat(i)===filtro.cat));
   const [linha, cat] = filtro.cat ? filtro.cat.split('|') : ['',''];
   const concl = filtro.cat && concluidas.has(filtro.cat);
@@ -204,7 +209,7 @@ function renderItens(){
   main.innerHTML = `
     ${filtro.cat ? `<div class="crumb"><button class="back" id="voltarCat">← Categorias</button><div class="t">${linha} › ${cat}</div></div>` : ''}
     <div class="toolbar"><input id="q" placeholder="Buscar referência ou nome" value="${filtro.q}">${!filtro.cat&&filtro.q?'<button class="pill" id="limparQ">×</button>':''}</div>
-    <div class="toolbar">${['todos','sel','nao','tag'].map(k=>`<button class="pill ${filtro.so===k?'on':''}" data-so="${k}">${{todos:'Todos',sel:'✓ Escolhidos',nao:'Não escolhidos',tag:'Tag Vermelha'}[k]}</button>`).join('')}</div>
+    <div class="toolbar">${['todos','sel','nao','desc','tag'].map(k=>`<button class="pill ${filtro.so===k?'on':''}" data-so="${k}">${{todos:'Todos',sel:'✓ Escolhidos',nao:'A decidir',desc:'✕ Descartados',tag:'Tag Vermelha'}[k]}</button>`).join('')}</div>
     ${tagFalta.length?`<div class="aviso"><b>${tagFalta.length} artigos Tag Vermelha</b> ${filtro.cat?'nesta categoria':''} ainda não escolhidos. A Hering exige todos no pedido, na mesma quantidade dos últimos showrooms. <button class="btn ok" id="marcarTag" style="margin-top:8px;width:100%">Escolher todos os Tag Vermelha</button></div>`:''}
     ${lista.length ? lista.map(cardItem).join('') : '<div class="empty">Nada encontrado</div>'}
     ${filtro.cat ? `<div style="display:flex;gap:8px;margin-top:6px"><button class="btn ${concl?'sec':'ok'}" id="concluir" style="flex:1">${concl?'Reabrir categoria':'✓ Concluir categoria'}</button>${proxima?`<button class="btn sec" id="proxima">Próxima →</button>`:''}</div>`:''}`;
@@ -216,20 +221,22 @@ function renderItens(){
   const cc=$('#concluir'); if (cc) cc.onclick=()=>concluirCategoria(filtro.cat, !concl);
   const px=$('#proxima'); if (px) px.onclick=()=>{filtro.cat=proxima; filtro.so='todos'; renderItens(); window.scrollTo(0,0);};
   main.querySelectorAll('.chk').forEach(b=>b.onclick=ev=>{ev.stopPropagation(); toggle(b.dataset.id);});
+  main.querySelectorAll('[data-nao]').forEach(b=>b.onclick=ev=>{ev.stopPropagation(); descartar(b.dataset.nao);});
   main.querySelectorAll('.item').forEach(c=>c.onclick=()=>abrirItem(c.dataset.id));
   const n = lista.filter(i=>i.selecionado).length;
-  footer.innerHTML = `<div class="n"><b>${n}</b> de ${lista.length} escolhidos${filtro.cat?' nesta categoria':''}</div><button class="btn sec" id="irGrades">Ver grades →</button>`;
+  const nd = lista.filter(i=>!i.selecionado&&!i.descartado).length;
+  footer.innerHTML = `<div class="n"><b>${n}</b> escolhidos · ${nd} a decidir${filtro.cat?' nesta categoria':''}</div><button class="btn sec" id="irGrades">Ver grades →</button>`;
   $('#irGrades').onclick = ()=>$('#tabs button[data-tab=grades]').click();
 }
 function renderCategorias(){
   const linhas = linhasOrdenadas();
   let totCat=0, okCat=0;
   main.innerHTML = `<div class="toolbar"><input id="q" placeholder="Buscar referência ou nome em todo o showroom"></div>
-    <div class="toolbar">${['sel','nao','tag'].map(k=>`<button class="pill" data-so="${k}">${{sel:'✓ Escolhidos',nao:'Não escolhidos',tag:'Tag Vermelha'}[k]}</button>`).join('')}</div>` +
+    <div class="toolbar">${['sel','nao','desc','tag'].map(k=>`<button class="pill" data-so="${k}">${{sel:'✓ Escolhidos',nao:'A decidir',desc:'✕ Descartados',tag:'Tag Vermelha'}[k]}</button>`).join('')}</div>` +
     linhas.map(l=>{ const cats=categoriasDe(l); const ok=cats.filter(c=>c.ok).length; totCat+=cats.length; okCat+=ok;
-      const selL=cats.reduce((a,c)=>a+c.sel,0), totL=cats.reduce((a,c)=>a+c.itens.length,0);
-      return `<div class="lh"><h2>${l}</h2><span>${ok}/${cats.length} categorias concluídas · ${selL} escolhidos de ${totL}</span></div><div class="card">` +
-        cats.map(c=>`<div class="cat" data-cat="${l}|${c.nome}"><div class="nm">${c.nome}<small>${c.sel} escolhidos de ${c.itens.length} itens${c.pend?` · ${c.pend} grades pendentes`:''}${c.itens.some(isTag)?' · tem Tag Vermelha':''}</small><div class="bar"><i style="width:${c.itens.length?Math.round(100*c.sel/c.itens.length):0}%"></i></div></div>${c.ok?'<div class="ok">✓</div>':'<div class="todo"></div>'}</div>`).join('') + '</div>'; }).join('');
+      const selL=cats.reduce((a,c)=>a+c.sel,0), descL=cats.reduce((a,c)=>a+c.desc,0), totL=cats.reduce((a,c)=>a+c.itens.length,0);
+      return `<div class="lh"><h2>${l}</h2><span>${ok}/${cats.length} concluídas · ${selL} escolhidos · ${descL} descartados · ${totL-selL-descL} a decidir</span></div><div class="card">` +
+        cats.map(c=>{ const dec=c.sel+c.desc, falta=c.itens.length-dec; return `<div class="cat" data-cat="${l}|${c.nome}"><div class="nm">${c.nome}<small>${c.sel} escolhidos · ${c.desc} descartados · <b>${falta} a decidir</b> de ${c.itens.length}${c.pend?` · ${c.pend} grades pendentes`:''}${c.itens.some(isTag)?' · tem Tag Vermelha':''}</small><div class="bar"><i style="width:${c.itens.length?Math.round(100*dec/c.itens.length):0}%;background:${falta?'var(--ok)':'var(--ok)'}"></i></div></div>${c.ok||!falta?'<div class="ok">✓</div>':'<div class="todo"></div>'}</div>`; }).join('') + '</div>'; }).join('');
   $('#q').oninput = e => { filtro.q=e.target.value; renderItens(); const q=$('#q'); if(q){q.focus(); q.setSelectionRange(q.value.length,q.value.length);} };
   main.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{filtro.so=b.dataset.so; renderItens();});
   main.querySelectorAll('[data-cat]').forEach(c=>c.onclick=()=>{filtro.cat=c.dataset.cat; filtro.so='todos'; renderItens(); window.scrollTo(0,0);});
@@ -246,7 +253,7 @@ async function concluirCategoria(k, ok){
   if (ok){ filtro.cat=''; filtro.so='todos'; renderItens(); window.scrollTo(0,0); } else renderItens();
 }
 function cardItem(i){
-  return `<div class="card"><div class="item" data-id="${i.id}">
+  return `<div class="card ${i.descartado&&!i.selecionado?'desc':''}"><div class="item" data-id="${i.id}">
     ${i.imagem_url ? `<img src="${i.imagem_url}" loading="lazy">` : '<div class="noimg">sem foto</div>'}
     <div><div class="t">${i.descricao}</div>
       <div class="m">Ref. <b>${i.referencia}</b>${i.cor_nome?' · '+i.cor_nome:''}${i.linha?' · '+i.linha:''}</div>
@@ -254,14 +261,19 @@ function cardItem(i){
       <div style="margin-top:4px">${isTag(i)?`<span class="badge tag">TAG VERMELHA${i.extra.tag_cluster?' · '+i.extra.tag_cluster:''}</span>`:''}${i.extra&&i.extra.clima?`<span class="badge">${i.extra.clima.toLowerCase()}</span>`:''}${i.extra&&i.extra.ra&&i.extra.ra.length?`<span class="badge" style="background:#e8eefc;color:#2b4fb5">RA: ${i.extra.ra.join(' ')}</span>`:''}</div>
       ${i.selecionado ? `<div style="margin-top:6px">${i.grade_aprovada?'<span class="badge ok">grade aprovada</span>':'<span class="badge warn">grade pendente</span>'}${i.total_pecas?`<span class="badge">${i.total_pecas} pçs</span>`:''}</div>`:''}
     </div>
-    <button class="chk ${i.selecionado?'on':''}" data-id="${i.id}">✓</button></div></div>`;
+    <div class="acts"><button class="chk ${i.selecionado?'on':''}" data-id="${i.id}">✓</button><button class="nao ${i.descartado&&!i.selecionado?'on':''}" data-nao="${i.id}">${i.descartado&&!i.selecionado?'✕ não':'não quero'}</button></div></div></div>`;
 }
 function isTag(i){ return !!(i.extra && i.extra.tag_vermelha); }
 async function toggle(id, quieto){
-  const it = itens.find(i=>i.id===id); it.selecionado = !it.selecionado; if(!quieto) render();
-  const {error} = await sb.from('selecoes').upsert({item_id:id, selecionado:it.selecionado, atualizado_em:new Date().toISOString()});
+  const it = itens.find(i=>i.id===id); it.selecionado = !it.selecionado; if (it.selecionado) it.descartado=false; if(!quieto) render();
+  const {error} = await sb.from('selecoes').upsert({item_id:id, selecionado:it.selecionado, descartado:it.descartado, atualizado_em:new Date().toISOString()});
   if (error){ it.selecionado=!it.selecionado; render(); toast('Erro ao salvar: '+error.message); return; }
   if (it.selecionado && !it.total_pecas) sugerirGrade(it);   // gera a grade sugerida na hora
+}
+async function descartar(id){
+  const it = itens.find(i=>i.id===id); it.descartado = !it.descartado; if (it.descartado) it.selecionado=false; render();
+  const {error} = await sb.from('selecoes').upsert({item_id:id, selecionado:it.selecionado, descartado:it.descartado, atualizado_em:new Date().toISOString()});
+  if (error){ it.descartado=!it.descartado; render(); toast('Erro ao salvar: '+error.message); }
 }
 function abrirItem(id){
   const i = itens.find(x=>x.id===id);
@@ -269,10 +281,11 @@ function abrirItem(id){
     ${i.imagem_url?`<img src="${i.imagem_url}" style="width:100%;border-radius:12px;max-height:60vh;object-fit:contain;background:#eee">`:''}
     <p class="m">Ref. ${i.referencia} · ${i.cor_nome||''} · ${i.linha||''} · ${i.categoria||''}<br>Custo ${fmt(i.preco_custo)} · Venda ${fmt(i.preco_venda)}</p>
     <textarea id="obs" placeholder="Observação (ex.: só nas lojas maiores)" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;min-height:70px">${i.observacao||''}</textarea>
-    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn ${i.selecionado?'ok':''}" id="tg" style="flex:1">${i.selecionado?'✓ Escolhido':'Escolher este item'}</button><button class="btn sec" id="salvarObs">Salvar obs.</button></div>`;
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn ${i.selecionado?'ok':''}" id="tg" style="flex:1">${i.selecionado?'✓ Escolhido':'Escolher este item'}</button><button class="btn sec" id="naoq">${i.descartado&&!i.selecionado?'Reabrir':'Não quero'}</button><button class="btn sec" id="salvarObs">Salvar obs.</button></div>`;
   $('#sheet').classList.add('on');
   $('#fechar').onclick = ()=>$('#sheet').classList.remove('on');
   $('#tg').onclick = ()=>{ toggle(id); $('#sheet').classList.remove('on'); };
+  $('#naoq').onclick = ()=>{ descartar(id); $('#sheet').classList.remove('on'); };
   $('#salvarObs').onclick = async ()=>{ i.observacao=$('#obs').value; await sb.from('selecoes').upsert({item_id:id, selecionado:i.selecionado, observacao:i.observacao}); toast('Salvo'); };
 }
 
@@ -370,8 +383,10 @@ async function renderResumo(){
     ${lojas.map(l=>{ const gl=(g||[]).filter(r=>r.loja_id===l.id); const p=gl.reduce((a,r)=>a+q(r),0); const c=gl.reduce((a,r)=>{const i=sel.find(x=>x.id===r.item_id);return a+q(r)*Number(i?.preco_custo||0);},0);
       return `<div class="card"><h3>${l.nome}</h3><div class="m">${new Set(gl.filter(r=>q(r)>0).map(r=>r.item_id)).size} itens · ${fmtN(p)} peças · ${fmt(c)} a custo</div></div>`; }).join('')}
     <div class="card"><h3>Por categoria</h3><table>${(()=>{const rows=[]; linhasOrdenadas().forEach(l=>categoriasDe(l).forEach(c=>{ const ids=new Set(c.itens.filter(i=>i.selecionado).map(i=>i.id)); if(!ids.size) return; const gc=(g||[]).filter(r=>ids.has(r.item_id)); const p=gc.reduce((a,r)=>a+q(r),0); const cu=gc.reduce((a,r)=>{const i=sel.find(x=>x.id===r.item_id);return a+q(r)*Number(i?.preco_custo||0);},0); rows.push(`<tr><td>${l} › ${c.nome}${c.ok?' ✓':''}</td><td>${ids.size}</td><td>${fmtN(p)}</td><td style="text-align:right">${fmt(cu)}</td></tr>`);})); return `<tr><th>Categoria</th><th>itens</th><th>peças</th><th style="text-align:right">custo</th></tr>`+rows.join('');})()}</table></div>
+    ${(()=>{const d=itens.filter(i=>i.descartado&&!i.selecionado); if(!d.length) return ''; const g2={}; d.forEach(i=>(g2[chaveCat(i)]||=[]).push(i)); return `<div class="card"><h3>Descartados para validar (${d.length})</h3><div class="m" style="margin-bottom:8px">Itens marcados como "não quero". Confira se seguimos sem eles; tocar no item reabre a escolha.</div>${Object.keys(g2).sort().map(k=>`<div class="grp" style="margin:10px 0 4px">${k.replace('|',' › ')} · ${g2[k].length}</div>`+g2[k].map(i=>`<div class="m" style="padding:4px 0;border-bottom:1px solid var(--line);cursor:pointer" data-abrir="${i.id}">${isTag(i)?'<span class="badge tag">TAG</span>':''}<b>${i.referencia}</b> ${i.descricao} · ${i.cor_nome||''} · ${fmt(i.preco_venda)}</div>`).join('')).join('')}</div>`;})()}
     <div class="card"><h3>Status</h3><div class="m">${pend ? '⚠️ Aprove todas as grades antes de liberar o pedido.' : '✅ Tudo aprovado. O Claude lança o pedido no portal da Hering assim que ele abrir.'}</div></div></div>`;
   footer.innerHTML = `<button class="btn sec" id="csv">Baixar CSV</button><button class="btn ok" id="liberar" ${pend||showroom.status==='aprovado'||showroom.status==='pedido_lancado'?'disabled':''} style="flex:1">${showroom.status==='aprovado'?'Pedido liberado':'Liberar pedido para lançamento'}</button>`;
+  main.querySelectorAll('[data-abrir]').forEach(el=>el.onclick=()=>abrirItem(el.dataset.abrir));
   $('#csv').onclick = ()=>{
     const linhas=[['loja','referencia','cor_codigo','cor_nome','descricao','tamanho','quantidade','preco_custo']];
     (g||[]).filter(r=>q(r)>0).forEach(r=>{const i=sel.find(x=>x.id===r.item_id); linhas.push([r.loja_id,i.referencia,i.cor_codigo||'',i.cor_nome||'',i.descricao,r.tamanho,q(r),i.preco_custo||'']);});
