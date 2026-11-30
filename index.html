@@ -91,6 +91,8 @@
   .lh{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 6px}
   .lh h2{margin:0;font-size:16px}
   .lh span{font-size:12px;color:var(--muted)}
+  .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;margin-bottom:2px;-webkit-overflow-scrolling:touch}
+  .chips .pill{padding:8px 11px;flex:0 0 auto}
   .crumb{display:flex;align-items:center;gap:10px;margin-bottom:10px}
   .crumb .back{padding:9px 12px;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:14px}
   .crumb .t{flex:1;font-weight:600}
@@ -133,8 +135,11 @@ const $ = s => document.querySelector(s);
 const main = $('#main'), footer = $('#footer');
 let sb, showroom, lojas = [], grades = {}, itens = [], tab = 'itens', filtro = {q:'', linha:'', cat:'', so:'todos'};
 let concluidas = new Set(); // 'linha|categoria' marcadas como concluídas
-const ORDEM_LINHAS = ['Feminino','Masculino','Kids Feminino','Kids Masculino','Kids Unissex','Teen','Íntima','Sports'];
-const chaveCat = i => (i.linha||'—')+'|'+(i.categoria||'—');
+const ORDEM_LINHAS = ['Feminino','Masculino','Kids','Teen','Íntima','Sports'];
+const grupoDe = i => /^Kids/.test(i.linha||'') ? 'Kids' : (i.linha||'—');   // Kids Feminino/Masculino/Unissex = uma lista só, como no catálogo
+const chaveCat = i => grupoDe(i)+'|'+(i.categoria||'—');
+let ORDEM_CAT = {};   // referência -> posição no catálogo (ordem_catalogo.json)
+async function carregarOrdem(){ try{ const r = await fetch('ordem_catalogo.json?v=9'); ORDEM_CAT = await r.json(); }catch(e){ ORDEM_CAT = {}; } }
 const fmt = v => v==null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fmtN = v => Number(v||0).toLocaleString('pt-BR');
 const toast = m => { const t=$('#toast'); t.textContent=m; t.classList.add('on'); setTimeout(()=>t.classList.remove('on'),1800); };
@@ -159,6 +164,7 @@ async function boot(){
   showroom = (s||[])[0];
   if (!showroom){ $('#subtitulo').textContent='Nenhum showroom cadastrado'; main.innerHTML='<div class="empty">Peça para o Claude importar o PDF do showroom.</div>'; return; }
   $('#subtitulo').textContent = showroom.nome + (showroom.teste ? ' · AMBIENTE DE TESTE' : '') + ' · ' + ({rascunho:'rascunho',em_andamento:'em andamento',aprovado:'aprovado',pedido_lancado:'pedido lançado'})[showroom.status];
+  await carregarOrdem();
   await carregarItens();
   const {data:cs} = await sb.from('categorias_status').select('*').eq('showroom_id', showroom.id);
   concluidas = new Set((cs||[]).filter(c=>c.concluida).map(c=>c.linha+'|'+c.categoria));
@@ -179,6 +185,9 @@ async function carregarItens(){
     itens.push(...data);
     if (data.length < 1000) break;
   }
+  // ordem do catálogo dentro de cada linha
+  const li = i => { const k=ORDEM_LINHAS.indexOf(grupoDe(i)); return k<0?99:k; };
+  itens.sort((a,b)=> li(a)-li(b) || (ORDEM_CAT[a.referencia]??1e6)-(ORDEM_CAT[b.referencia]??1e6) || a.ordem-b.ordem);
 }
 
 /* ---------- navegação ---------- */
@@ -187,61 +196,67 @@ function render(){ ({itens:renderItens, grades:renderGrades, resumo:renderResumo
 
 /* ---------- 1. ESCOLHER ---------- */
 function linhasOrdenadas(){
-  const ls=[...new Set(itens.map(i=>i.linha||'—'))];
+  const ls=[...new Set(itens.map(grupoDe))];
   return ls.sort((a,b)=>{const ia=ORDEM_LINHAS.indexOf(a),ib=ORDEM_LINHAS.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b);});
 }
+// categorias da linha, na ordem em que aparecem no catálogo (itens já vêm ordenados)
 function categoriasDe(linha){
-  const m={}; itens.filter(i=>(i.linha||'—')===linha).forEach(i=>{const c=i.categoria||'—';(m[c]||=[]).push(i);});
-  return Object.keys(m).sort().map(c=>({nome:c, itens:m[c], sel:m[c].filter(i=>i.selecionado).length, desc:m[c].filter(i=>i.descartado&&!i.selecionado).length, pend:m[c].filter(i=>i.selecionado&&!i.grade_aprovada).length, ok:concluidas.has(linha+'|'+c)}));
+  const m={}; itens.filter(i=>grupoDe(i)===linha).forEach(i=>{const c=i.categoria||'—';(m[c]||=[]).push(i);});
+  return Object.keys(m).map(c=>{ const its=m[c]; const dec=its.filter(i=>i.selecionado||i.descartado).length;
+    return {nome:c, itens:its, sel:its.filter(i=>i.selecionado).length, desc:its.filter(i=>i.descartado&&!i.selecionado).length, pend:its.filter(i=>i.selecionado&&!i.grade_aprovada).length, ok: dec===its.length}; });
 }
 function renderItens(){
-  if (!filtro.q && !filtro.cat && filtro.so==='todos') return renderCategorias();
-  const lista = itens.filter(i =>
+  if (!filtro.linha && !filtro.q && filtro.so==='todos') return renderLinhas();
+  const base = itens.filter(i => !filtro.linha || grupoDe(i)===filtro.linha);
+  const lista = base.filter(i =>
     (!filtro.q || (i.referencia+' '+i.descricao+' '+(i.cor_nome||'')).toLowerCase().includes(filtro.q.toLowerCase())) &&
-    (!filtro.cat || chaveCat(i) === filtro.cat) &&
+    (!filtro.cat || (i.categoria||'—')===filtro.cat) &&
     (filtro.so==='todos' || (filtro.so==='sel' ? i.selecionado : filtro.so==='tag' ? isTag(i) : filtro.so==='desc' ? (i.descartado&&!i.selecionado) : (!i.selecionado&&!i.descartado))));
-  const tagFalta = itens.filter(i=>isTag(i) && !i.selecionado && (!filtro.cat || chaveCat(i)===filtro.cat));
-  const [linha, cat] = filtro.cat ? filtro.cat.split('|') : ['',''];
-  const concl = filtro.cat && concluidas.has(filtro.cat);
-  // próxima categoria na ordem
-  let proxima = null;
-  if (filtro.cat){ const seq=[]; linhasOrdenadas().forEach(l=>categoriasDe(l).forEach(c=>seq.push(l+'|'+c.nome))); const ix=seq.indexOf(filtro.cat); proxima = seq.find((k,j)=>j>ix && !concluidas.has(k)) || null; }
+  const escopo = base.filter(i => !filtro.cat || (i.categoria||'—')===filtro.cat);
+  const tagFalta = escopo.filter(i=>isTag(i) && !i.selecionado);
+  const chave = filtro.linha+'|*', concl = filtro.linha && concluidas.has(chave);
+  const ls = linhasOrdenadas(); const proxima = filtro.linha ? (ls.find((l,j)=>j>ls.indexOf(filtro.linha) && !concluidas.has(l+'|*')) || ls.find(l=>l!==filtro.linha && !concluidas.has(l+'|*')) || null) : null;
+  const cats = filtro.linha ? categoriasDe(filtro.linha) : [];
+  const nSel=base.filter(i=>i.selecionado).length, nDesc=base.filter(i=>i.descartado&&!i.selecionado).length, nFalta=base.length-nSel-nDesc;
   main.innerHTML = `
-    ${filtro.cat ? `<div class="crumb"><button class="back" id="voltarCat">← Categorias</button><div class="t">${linha} › ${cat}</div></div>` : ''}
-    <div class="toolbar"><input id="q" placeholder="Buscar referência ou nome" value="${filtro.q}">${!filtro.cat&&filtro.q?'<button class="pill" id="limparQ">×</button>':''}</div>
+    <div class="crumb"><button class="back" id="voltarCat">← Linhas</button><div class="t">${filtro.linha||'Todos os itens'}${filtro.cat?' › '+filtro.cat:''}</div></div>
+    ${filtro.linha?`<div class="m" style="font-size:13px;color:var(--muted);margin:-4px 2px 8px">${nSel} escolhidos · ${nDesc} descartados · <b>${nFalta} a decidir</b> de ${base.length}</div><div class="bar" style="margin:0 2px 10px"><i style="width:${base.length?Math.round(100*(nSel+nDesc)/base.length):0}%"></i></div>`:''}
+    ${cats.length>1?`<div class="chips"><button class="pill ${!filtro.cat?'on':''}" data-chip="">Todas</button>${cats.map(c=>`<button class="pill ${filtro.cat===c.nome?'on':''}" data-chip="${c.nome}">${c.ok?'✓ ':''}${c.nome} · ${c.itens.length-c.sel-c.desc}</button>`).join('')}</div>`:''}
+    <div class="toolbar"><input id="q" placeholder="Buscar referência ou nome" value="${filtro.q}">${filtro.q?'<button class="pill" id="limparQ">×</button>':''}</div>
     <div class="toolbar">${['todos','sel','nao','desc','tag'].map(k=>`<button class="pill ${filtro.so===k?'on':''}" data-so="${k}">${{todos:'Todos',sel:'✓ Escolhidos',nao:'A decidir',desc:'✕ Descartados',tag:'Tag Vermelha'}[k]}</button>`).join('')}</div>
-    ${tagFalta.length?`<div class="aviso"><b>${tagFalta.length} artigos Tag Vermelha</b> ${filtro.cat?'nesta categoria':''} ainda não escolhidos. A Hering exige todos no pedido, na mesma quantidade dos últimos showrooms. <button class="btn ok" id="marcarTag" style="margin-top:8px;width:100%">Escolher todos os Tag Vermelha</button></div>`:''}
+    ${tagFalta.length?`<div class="aviso"><b>${tagFalta.length} artigos Tag Vermelha</b> ${filtro.linha?'nesta linha':''} ainda não escolhidos. A Hering exige todos no pedido, na mesma quantidade dos últimos showrooms. <button class="btn ok" id="marcarTag" style="margin-top:8px;width:100%">Escolher todos os Tag Vermelha</button></div>`:''}
     ${lista.length ? lista.map(cardItem).join('') : '<div class="empty">Nada encontrado</div>'}
-    ${filtro.cat ? `<div style="display:flex;gap:8px;margin-top:6px"><button class="btn ${concl?'sec':'ok'}" id="concluir" style="flex:1">${concl?'Reabrir categoria':'✓ Concluir categoria'}</button>${proxima?`<button class="btn sec" id="proxima">Próxima →</button>`:''}</div>`:''}`;
-  $('#q').oninput = e => { filtro.q=e.target.value; renderItens(); const q=$('#q'); q.focus(); q.setSelectionRange(q.value.length,q.value.length); };
+    ${filtro.linha ? `<div style="display:flex;gap:8px;margin-top:6px"><button class="btn ${concl?'sec':'ok'}" id="concluir" style="flex:1">${concl?'Reabrir '+filtro.linha:'✓ Concluir '+filtro.linha}</button>${proxima?`<button class="btn sec" id="proxima">${proxima} →</button>`:''}</div>`:''}`;
+  $('#q').oninput = e => { filtro.q=e.target.value; renderItens(); const q=$('#q'); if(q){q.focus(); q.setSelectionRange(q.value.length,q.value.length);} };
   const lq=$('#limparQ'); if (lq) lq.onclick=()=>{filtro.q='';renderItens();};
-  const vc=$('#voltarCat'); if (vc) vc.onclick=()=>{filtro.cat='';filtro.so='todos';filtro.q='';renderItens();};
+  $('#voltarCat').onclick=()=>{filtro.linha='';filtro.cat='';filtro.so='todos';filtro.q='';renderItens();window.scrollTo(0,0);};
   main.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{filtro.so=b.dataset.so; renderItens();});
+  main.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{filtro.cat=b.dataset.chip; renderItens(); window.scrollTo(0,0);});
   const mt=$('#marcarTag'); if (mt) mt.onclick = async ()=>{ for (const it of tagFalta) await toggle(it.id, true); render(); toast(tagFalta.length+' artigos Tag Vermelha escolhidos'); };
-  const cc=$('#concluir'); if (cc) cc.onclick=()=>concluirCategoria(filtro.cat, !concl);
-  const px=$('#proxima'); if (px) px.onclick=()=>{filtro.cat=proxima; filtro.so='todos'; renderItens(); window.scrollTo(0,0);};
+  const cc=$('#concluir'); if (cc) cc.onclick=()=>concluirCategoria(chave, !concl);
+  const px=$('#proxima'); if (px) px.onclick=()=>{filtro.linha=proxima; filtro.cat=''; filtro.so='todos'; filtro.q=''; renderItens(); window.scrollTo(0,0);};
   main.querySelectorAll('.chk').forEach(b=>b.onclick=ev=>{ev.stopPropagation(); toggle(b.dataset.id);});
   main.querySelectorAll('[data-nao]').forEach(b=>b.onclick=ev=>{ev.stopPropagation(); descartar(b.dataset.nao);});
   main.querySelectorAll('.item').forEach(c=>c.onclick=()=>abrirItem(c.dataset.id));
   const n = lista.filter(i=>i.selecionado).length;
   const nd = lista.filter(i=>!i.selecionado&&!i.descartado).length;
-  footer.innerHTML = `<div class="n"><b>${n}</b> escolhidos · ${nd} a decidir${filtro.cat?' nesta categoria':''}</div><button class="btn sec" id="irGrades">Ver grades →</button>`;
+  footer.innerHTML = `<div class="n"><b>${n}</b> escolhidos · ${nd} a decidir${filtro.linha?' nesta lista':''}</div><button class="btn sec" id="irGrades">Ver grades →</button>`;
   $('#irGrades').onclick = ()=>$('#tabs button[data-tab=grades]').click();
 }
-function renderCategorias(){
+function renderLinhas(){
   const linhas = linhasOrdenadas();
-  let totCat=0, okCat=0;
+  let totOk=0;
   main.innerHTML = `<div class="toolbar"><input id="q" placeholder="Buscar referência ou nome em todo o showroom"></div>
-    <div class="toolbar">${['sel','nao','desc','tag'].map(k=>`<button class="pill" data-so="${k}">${{sel:'✓ Escolhidos',nao:'A decidir',desc:'✕ Descartados',tag:'Tag Vermelha'}[k]}</button>`).join('')}</div>` +
-    linhas.map(l=>{ const cats=categoriasDe(l); const ok=cats.filter(c=>c.ok).length; totCat+=cats.length; okCat+=ok;
-      const selL=cats.reduce((a,c)=>a+c.sel,0), descL=cats.reduce((a,c)=>a+c.desc,0), totL=cats.reduce((a,c)=>a+c.itens.length,0);
-      return `<div class="lh"><h2>${l}</h2><span>${ok}/${cats.length} concluídas · ${selL} escolhidos · ${descL} descartados · ${totL-selL-descL} a decidir</span></div><div class="card">` +
-        cats.map(c=>{ const dec=c.sel+c.desc, falta=c.itens.length-dec; return `<div class="cat" data-cat="${l}|${c.nome}"><div class="nm">${c.nome}<small>${c.sel} escolhidos · ${c.desc} descartados · <b>${falta} a decidir</b> de ${c.itens.length}${c.pend?` · ${c.pend} grades pendentes`:''}${c.itens.some(isTag)?' · tem Tag Vermelha':''}</small><div class="bar"><i style="width:${c.itens.length?Math.round(100*dec/c.itens.length):0}%;background:${falta?'var(--ok)':'var(--ok)'}"></i></div></div>${c.ok||!falta?'<div class="ok">✓</div>':'<div class="todo"></div>'}</div>`; }).join('') + '</div>'; }).join('');
+    <div class="toolbar">${['sel','nao','desc','tag'].map(k=>`<button class="pill" data-so="${k}">${{sel:'✓ Escolhidos',nao:'A decidir',desc:'✕ Descartados',tag:'Tag Vermelha'}[k]}</button>`).join('')}</div>
+    <div class="card">` +
+    linhas.map(l=>{ const its=itens.filter(i=>grupoDe(i)===l); const sel=its.filter(i=>i.selecionado).length, desc=its.filter(i=>i.descartado&&!i.selecionado).length, falta=its.length-sel-desc;
+      const ok = concluidas.has(l+'|*') || !falta; if (ok) totOk++;
+      return `<div class="cat" data-linha="${l}"><div class="nm">${l}<small>${sel} escolhidos · ${desc} descartados · <b>${falta} a decidir</b> de ${its.length}${its.some(isTag)?' · tem Tag Vermelha':''}</small><div class="bar"><i style="width:${its.length?Math.round(100*(sel+desc)/its.length):0}%"></i></div></div>${ok?'<div class="ok">✓</div>':'<div class="todo"></div>'}</div>`; }).join('') + '</div>';
   $('#q').oninput = e => { filtro.q=e.target.value; renderItens(); const q=$('#q'); if(q){q.focus(); q.setSelectionRange(q.value.length,q.value.length);} };
   main.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{filtro.so=b.dataset.so; renderItens();});
-  main.querySelectorAll('[data-cat]').forEach(c=>c.onclick=()=>{filtro.cat=c.dataset.cat; filtro.so='todos'; renderItens(); window.scrollTo(0,0);});
+  main.querySelectorAll('[data-linha]').forEach(c=>c.onclick=()=>{filtro.linha=c.dataset.linha; filtro.cat=''; filtro.so='todos'; renderItens(); window.scrollTo(0,0);});
   const n = itens.filter(i=>i.selecionado).length;
-  footer.innerHTML = `<div class="n"><b>${okCat}</b> de ${totCat} categorias concluídas · ${n} itens escolhidos</div><button class="btn sec" id="irGrades">Grades →</button>`;
+  footer.innerHTML = `<div class="n"><b>${totOk}</b> de ${linhas.length} linhas concluídas · ${n} itens escolhidos</div><button class="btn sec" id="irGrades">Grades →</button>`;
   $('#irGrades').onclick = ()=>$('#tabs button[data-tab=grades]').click();
 }
 async function concluirCategoria(k, ok){
@@ -249,8 +264,8 @@ async function concluirCategoria(k, ok){
   ok ? concluidas.add(k) : concluidas.delete(k);
   const {error} = await sb.from('categorias_status').upsert({showroom_id:showroom.id, linha, categoria, concluida:ok, atualizado_em:new Date().toISOString()});
   if (error){ toast('Erro ao salvar: '+error.message); return; }
-  toast(ok ? 'Categoria concluída' : 'Categoria reaberta');
-  if (ok){ filtro.cat=''; filtro.so='todos'; renderItens(); window.scrollTo(0,0); } else renderItens();
+  toast(ok ? linha+' concluída' : linha+' reaberta');
+  if (ok){ filtro.linha=''; filtro.cat=''; filtro.so='todos'; renderItens(); window.scrollTo(0,0); } else renderItens();
 }
 function cardItem(i){
   return `<div class="card ${i.descartado&&!i.selecionado?'desc':''}"><div class="item" data-id="${i.id}">
@@ -333,10 +348,10 @@ async function renderGrades(){
   const {data:g} = await sb.from('grades_item').select('*').in('item_id', sel.map(i=>i.id));
   const pend = sel.filter(i=>!i.grade_aprovada).length;
   const vis = sel.filter(i=> filtro.so==='aprov' ? i.grade_aprovada : !i.grade_aprovada);
-  const grupos = {}; vis.forEach(i=>(grupos[chaveCat(i)]||=[]).push(i));
-  const ordem = []; linhasOrdenadas().forEach(l=>categoriasDe(l).forEach(c=>ordem.push(l+'|'+c.nome)));
+  const grupos = {}; vis.forEach(i=>(grupos[grupoDe(i)]||=[]).push(i));   // mesma ordem do catálogo da aba 1
+  const ordem = linhasOrdenadas();
   main.innerHTML = `<div class="toolbar"><button class="pill ${filtro.so!=='aprov'?'on':''}" id="fp">Pendentes (${pend})</button><button class="pill ${filtro.so==='aprov'?'on':''}" id="fa">Aprovadas (${sel.length-pend})</button></div>` +
-    (vis.length ? ordem.filter(k=>grupos[k]).map(k=>`<div class="grp">${k.replace('|',' › ')} · ${grupos[k].length}</div>`+grupos[k].map(i=>blocoGrade(i, (g||[]).filter(x=>x.item_id===i.id))).join('')).join('') : '<div class="empty">Nada por aqui.</div>');
+    (vis.length ? ordem.filter(k=>grupos[k]).map(k=>`<div class="grp">${k} · ${grupos[k].length}</div>`+grupos[k].map(i=>blocoGrade(i, (g||[]).filter(x=>x.item_id===i.id))).join('')).join('') : '<div class="empty">Nada por aqui.</div>');
   $('#fp').onclick=()=>{filtro.so='todos';renderGrades();}; $('#fa').onclick=()=>{filtro.so='aprov';renderGrades();};
   main.querySelectorAll('td input').forEach(inp=>inp.oninput=()=>inp.classList.toggle('chg', inp.value!==inp.dataset.sug));
   main.querySelectorAll('[data-aprovar]').forEach(b=>b.onclick=()=>aprovar(b.dataset.aprovar));
